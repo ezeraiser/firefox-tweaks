@@ -59,6 +59,62 @@
 }
 /* @ft:end bookmarks-bottom */
 
+/* @ft:begin bookmarks-autohide */
+/*
+   EN: The bookmarks bar AUTO-HIDES like the top bar: it slides down out of the window, leaving a strip of
+       --bm-trigger height at the bottom edge (transparent); it comes back when the mouse reaches that strip, while a bookmark
+       folder / context menu is open, or while something is dragged over it. It slides OVER the page (the page
+       keeps its full height), so it gets the same opaque background as the top bar. Only transform moves, so
+       there is no reflow. Turn it on/off: right-click the bookmarks bar -> "Auto-hide the bookmarks toolbar"
+       (also in the toolbar context menu). Links to ui.uc.js [ui:bookmarks-autohide]: [ft-bm-autohide] on the
+       root (on), #PersonalToolbar[ft-bm-open] (open state; close delay from --bm-close-delay). Without the
+       script nothing changes.
+
+   TR: Yer imi çubuğu üst çubuk gibi OTOMATİK GİZLENİR: pencerenin altına doğru kayar, alt kenarda --bm-trigger kadar görünmez bir şerit
+   kalır; fare o şeride gelince, bir yer imi klasörü / sağ tık menüsü açıkken ya da üstüne bir şey sürüklenirken geri gelir.
+   Sayfanın ÜSTÜNE kayar (sayfa tam yüksekliğini korur), bu yüzden üst çubukla aynı opak zemini alır. Yalnızca transform
+   hareket eder, yeniden yerleşim olmaz. Açıp kapatmak: yer imi çubuğuna sağ tık -> "Yer imleri çubuğunu otomatik gizle"
+   (araç çubuğu sağ tık menüsünde de var). ui.uc.js [ui:bookmarks-autohide] bağlantıları: kökte [ft-bm-autohide] (açık),
+   #PersonalToolbar[ft-bm-open] (açık durumu; kapanış gecikmesi --bm-close-delay'den). Betik yoksa hiçbir şey değişmez. */
+:root {
+  /* EN: tall enough to open the bar before the mouse hits the screen edge (where an auto-hide Windows taskbar pops up)
+     TR: fare ekran kenarına (otomatik gizlenen Windows görev çubuğunun açıldığı yer) inmeden çubuğu açacak kadar yüksek */
+  --bm-trigger: 40px;
+  /* EN: when open, the bar is lifted this far off the screen edge so clicking a bookmark never touches the taskbar zone
+     TR: açıkken çubuk ekran kenarından bu kadar yukarı kalkar; yer imine tıklarken görev çubuğu bölgesine değilmez */
+  --bm-lift: 12px;
+  --bm-close-delay: 1.5s; /* EN: wait after the mouse leaves before the bar hides; ui.uc.js reads it | TR: fare ayrıldıktan sonra çubuk gizlenmeden önce beklenen süre; ui.uc.js okur */
+}
+#main-window[ft-bm-autohide]:not([inFullscreen]):not([customizing]) #PersonalToolbar:not([collapsed]) {
+  color: var(--toolbox-text-color);
+  background-image: var(--toolbox-background-gradient, none), linear-gradient(var(--toolbox-background-color), var(--toolbox-background-color)) !important;
+  background-size: 100vw 100vh, auto !important;
+  background-color: light-dark(#e8e8e8, #202020) !important;
+  /* EN: no gap below the bar: it sits on the window edge
+     TR: çubuğun altında boşluk yok: pencere kenarına oturur */
+  bottom: 0 !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  /* EN: Hidden: only the top --bm-trigger pixels stay inside the window, fully transparent (opacity 0 still receives
+         the mouse, so no visible line but the bar can be summoned). Opacity drops only after the slide ends.
+     TR: Gizli: yalnızca üstteki --bm-trigger piksel pencerede kalır, tamamen saydam (opacity 0 fareyi yine alır; görünür
+         çizgi olmaz ama çubuk çağrılabilir). Saydamlık ancak kayma bittikten sonra devreye girer. */
+  transform: translateY(calc(100% - var(--bm-trigger)));
+  opacity: 0;
+  transition: transform var(--ah-speed) ease-in, opacity 0s linear var(--ah-speed) !important;
+}
+#main-window[ft-bm-autohide]:not([inFullscreen]):not([customizing]) #PersonalToolbar:not([collapsed])[ft-bm-open] {
+  transform: translateY(calc(-1 * var(--bm-lift)));
+  opacity: 1;
+  transition: transform var(--ah-speed) ease-out, opacity 0s !important;
+}
+/*
+   EN: The page no longer leaves room for the bar. | TR: Sayfa artık çubuğa yer bırakmaz. */
+#main-window[ft-bm-autohide]:not([inFullscreen]):not([customizing]):has(#PersonalToolbar:not([collapsed])) #tabbrowser-tabbox {
+  margin-bottom: 0 !important;
+}
+/* @ft:end bookmarks-autohide */
+
 /*
    EN: There is deliberately NO rule for the status bar (link URL): #statuspanel is in the same box (stack) as
        the page area and sticks to its bottom; since #tabbrowser-tabbox is already shortened by --bm-total, it
@@ -206,7 +262,7 @@ sidebar-main { zoom: var(--vt-scale); }
 /*
    EN: The top bar (back/forward, address bar, extension buttons) AUTO-HIDES: only #nav-bar is pulled up,
        leaving a strip of --ah-trigger height; it comes down when the mouse reaches that strip, when the
-       address bar gets focus (Ctrl+L), or while a menu/panel is open. When shown, it pushes the page down.
+       address bar gets focus (Ctrl+L), or while a menu/panel is open. When shown, it slides over the page without pushing it down.
        The bookmarks bar is pinned to the bottom inside #navigator-toolbox, so the toolbox is NOT moved, only
        #nav-bar is. Works with vertical and horizontal tabs. To turn it off: right-click a toolbar and untick
        "Auto-hide the top bar", or switch it off in the installer's Settings tab. With vertical tabs the
@@ -220,7 +276,7 @@ sidebar-main { zoom: var(--vt-scale); }
 
    TR: Üst çubuk (geri/ileri, adres çubuğu, uzantı düğmeleri) OTOMATİK GİZLENİR: yalnızca #nav-bar yukarı çekilip --ah-trigger kadar bir şerit
    bırakılır; fare o şeride gelince, adres çubuğuna odaklanınca (Ctrl+L) ya da bir menü/panel açıkken aşağı iner. Açılınca sayfayı
-   aşağı iter. Yer imi çubuğu #navigator-toolbox içinde alta sabitli olduğu için toolbox HAREKET ETMEZ, yalnızca #nav-bar hareket eder.
+   aşağı itmez, üstüne biner. Yer imi çubuğu #navigator-toolbox içinde alta sabitli olduğu için toolbox HAREKET ETMEZ, yalnızca #nav-bar hareket eder.
    Dikey ve yatay sekmelerde çalışır. Kapatmak için: araç çubuğuna sağ tıklayıp "Üst çubuğu otomatik gizle" işaretini kaldırın
    ya da kurulum aracının Ayarlar sekmesinden kapatın. Dikey sekmelerde pencere düğmeleri (küçült/büyüt/kapat) ve sürükleme alanı da
    nav-bar içinde olduğundan gizliyken üst şerit dışında erişilemez. Özelleştirme modu, tam ekran ve pencere (büyütülmemiş) modunda
@@ -245,108 +301,135 @@ sidebar-main { zoom: var(--vt-scale); }
   z-index: 3 !important;
 }
 /*
-   EN: The animation is NOT a margin-top transition: that resized the page area on every frame and the bar
-       stuttered on heavy pages. The bar slides smoothly with transform; its room (margin-top) opens/closes in 3
-       STEPS, so the page is resized only 6 times and moves down with the bar. Steps fall in the middle of each
-       sixth (1/12, 3/12 ... 11/12); since the margin changes by --ah-d/6 at each step, the transform jumps the
-       opposite way at the same moment (±--ah-d/12), so the visible position of the bar moves without a break.
-       The bar stays inside the toolbox, so the theme background is kept. The step moments must match in the
-       margin and transform animations.
-       Horizontal tabs: #nav-bar sits BELOW the tab strip; pulled up while hidden, it would cover the tabs. The
-       part above its own slot is clipped with clip-path (and gets no clicks), so it seems to slide out from
-       under the tab strip. The clip changes linearly with the visible slide, so it is given only at the start
-       and the end. Bottom edge -100vh: the address bar's suggestion list overflows the bar and must not be
-       clipped. With vertical tabs the slot is the window top, so the clip has no effect.
+   EN: Overlay: the bar does NOT push the page down. While the bar is open its room inside the toolbox opens
+       (nav-bar margin-top 0) and #browser is pulled up by exactly the same amount (margin-top -ah-d), so the
+       two cancel out: the page area keeps its size and position, and the bar is drawn ON TOP of it (toolbox
+       z-index 3 > #browser). The bar always stays inside the toolbox box; moving it out of the box with a
+       transform alone did not show it (the toolbox clips it). The slide is a transform animation (no reflow).
+       Closing: the room stays open for the length of the animation (ah-out keeps margin-top 0, ah-out-b keeps
+       #browser pulled up) and both snap shut in the same frame at the end.
+       Horizontal tabs: the part of the bar above its own slot is clipped with clip-path (and gets no clicks),
+       so it seems to slide out from under the tab strip. Bottom edge -100vh: the address bar's suggestion
+       list must not be clipped. With vertical tabs the slot is the window top, so the clip has no effect.
 
-   TR: Animasyon margin-top GEÇİŞİYLE yapılmaz: her karede sayfa alanı yeniden boyutlanıyordu, ağır sayfalarda iniş takılıyordu.
-   Çubuk transform ile akıcı kayar; yer (margin-top) ise 6 ADIMDA açılır/kapanır, yani sayfa yalnızca 6 kez yeniden boyutlanır
-   ve çubukla birlikte kademeli iner. Adımlar her altıda birlik dilimin ortasında (1/12, 3/12 ... 11/12) atılır; margin her adımda
-   --ah-d/6 değiştiği için transform da aynı anda ters yönde sıçrar (±--ah-d/12), çubuğun görünen konumu kesintisiz ilerler.
-   Çubuk araç kutusunun içinde kaldığından tema zemini aynen kalır. Adım anları margin ve transform animasyonlarında aynı olmalı.
-   Yatay sekmeler: #nav-bar sekme şeridinin ALTINDA durur; gizlenirken yukarı çekilince sekmelerin üstüne binerdi. Çubuğun kendi
-   yuvasının üstünde kalan kısmı clip-path ile kırpılır (tıklamayı da almaz), yani çubuk sekme şeridinin altından çıkıyormuş gibi
-   görünür. Kırpma payı çubuğun görünen kaymasıyla doğrusal değiştiği için yalnızca başta/sonda verilir. Alt kenar -100vh: adres
-   çubuğunun açılır öneri listesi çubuğun dışına taşar, kırpılmamalı. Dikey sekmelerde yuva pencerenin tepesidir, etkisizdir. */
+   TR: Üstüne binme: çubuk sayfayı aşağı İTMEZ. Çubuk açıkken araç kutusundaki yeri açılır (nav-bar margin-top 0) ve #browser
+   tam o kadar yukarı çekilir (margin-top -ah-d); ikisi birbirini götürür: sayfa alanının boyutu ve konumu değişmez, çubuk
+   sayfanın ÜSTÜNE çizilir (toolbox z-index 3 > #browser). Çubuk hep araç kutusunun içinde kalır; yalnızca transform ile
+   kutunun dışına kaydırınca görünmüyordu (araç kutusu kırpıyor). Kayma transform animasyonudur (reflow yok).
+   Kapanış: animasyon süresince yer açık kalır (ah-out margin-top 0'ı, ah-out-b #browser'ın yukarı çekilmesini korur), sonda
+   ikisi aynı karede kapanır.
+   Yatay sekmeler: çubuğun kendi yuvasının üstünde kalan kısmı clip-path ile kırpılır (tıklamayı da almaz), çubuk sekme
+   şeridinin altından çıkıyormuş gibi görünür. Alt kenar -100vh: adres çubuğunun öneri listesi kırpılmamalı. Dikey sekmelerde
+   yuva pencerenin tepesidir, etkisizdir. */
 :root {
   --ah-d: calc(var(--ah-h, 36px) - var(--ah-trigger));
   --ah-clip-hidden: inset(var(--ah-d) 0 -100vh 0);
   --ah-clip-shown: inset(0 0 -100vh 0);
+  /* EN: empty gap at the top of the vertical bar, under the top bar | TR: dikey çubuğun tepesinde, üst çubuğun altında kalan boş alan */
+  --ah-side-gap: var(--ah-d);
 }
 @keyframes ah-in {
-  0%      { transform: translateY(0); clip-path: var(--ah-clip-hidden); }
-  8.32%   { transform: translateY(calc(var(--ah-d) / 12)); }
-  8.33%   { transform: translateY(calc(var(--ah-d) / -12)); }
-  24.99%  { transform: translateY(calc(var(--ah-d) / 12)); }
-  25%     { transform: translateY(calc(var(--ah-d) / -12)); }
-  41.66%  { transform: translateY(calc(var(--ah-d) / 12)); }
-  41.67%  { transform: translateY(calc(var(--ah-d) / -12)); }
-  58.32%  { transform: translateY(calc(var(--ah-d) / 12)); }
-  58.33%  { transform: translateY(calc(var(--ah-d) / -12)); }
-  74.99%  { transform: translateY(calc(var(--ah-d) / 12)); }
-  75%     { transform: translateY(calc(var(--ah-d) / -12)); }
-  91.66%  { transform: translateY(calc(var(--ah-d) / 12)); }
-  91.67%  { transform: translateY(calc(var(--ah-d) / -12)); }
-  100%    { transform: translateY(0); clip-path: var(--ah-clip-shown); }
-}
-@keyframes ah-in-m {
-  0%      { margin-top: calc(var(--ah-d) * -1); }
-  8.33%   { margin-top: calc(var(--ah-d) * -5 / 6); }
-  25%     { margin-top: calc(var(--ah-d) * -4 / 6); }
-  41.67%  { margin-top: calc(var(--ah-d) * -3 / 6); }
-  58.33%  { margin-top: calc(var(--ah-d) * -2 / 6); }
-  75%     { margin-top: calc(var(--ah-d) * -1 / 6); }
-  91.67%  { margin-top: 0; }
-  100%    { margin-top: 0; }
+  from { transform: translateY(calc(-1 * var(--ah-d))); clip-path: var(--ah-clip-hidden); }
+  to   { transform: translateY(0); clip-path: var(--ah-clip-shown); }
 }
 @keyframes ah-out {
-  0%      { transform: translateY(0); clip-path: var(--ah-clip-shown); }
-  8.32%   { transform: translateY(calc(var(--ah-d) / -12)); }
-  8.33%   { transform: translateY(calc(var(--ah-d) / 12)); }
-  24.99%  { transform: translateY(calc(var(--ah-d) / -12)); }
-  25%     { transform: translateY(calc(var(--ah-d) / 12)); }
-  41.66%  { transform: translateY(calc(var(--ah-d) / -12)); }
-  41.67%  { transform: translateY(calc(var(--ah-d) / 12)); }
-  58.32%  { transform: translateY(calc(var(--ah-d) / -12)); }
-  58.33%  { transform: translateY(calc(var(--ah-d) / 12)); }
-  74.99%  { transform: translateY(calc(var(--ah-d) / -12)); }
-  75%     { transform: translateY(calc(var(--ah-d) / 12)); }
-  91.66%  { transform: translateY(calc(var(--ah-d) / -12)); }
-  91.67%  { transform: translateY(calc(var(--ah-d) / 12)); }
-  100%    { transform: translateY(0); clip-path: var(--ah-clip-hidden); }
+  from { margin-top: 0; transform: translateY(0); clip-path: var(--ah-clip-shown); }
+  to   { margin-top: 0; transform: translateY(calc(-1 * var(--ah-d))); clip-path: var(--ah-clip-hidden); }
 }
-@keyframes ah-out-m {
-  0%      { margin-top: 0; }
-  8.33%   { margin-top: calc(var(--ah-d) * -1 / 6); }
-  25%     { margin-top: calc(var(--ah-d) * -2 / 6); }
-  41.67%  { margin-top: calc(var(--ah-d) * -3 / 6); }
-  58.33%  { margin-top: calc(var(--ah-d) * -4 / 6); }
-  75%     { margin-top: calc(var(--ah-d) * -5 / 6); }
-  91.67%  { margin-top: calc(var(--ah-d) * -1); }
-  100%    { margin-top: calc(var(--ah-d) * -1); }
+@keyframes ah-out-b {
+  from, to { margin-top: calc(-1 * var(--ah-d)); }
 }
-/*
-   EN: Without the script, the close delay is an animation delay ("backwards": during the wait the first frame,
-       margin 0, applies, so the room stays open). With the script ([ft-ah-js]) the delay is counted there and
-       the animation delay is 0.
 
-   TR: Betik yoksa kapanış gecikmesi animasyon gecikmesidir ("backwards": bekleme süresinde ilk kare, margin 0, uygulanır,
-   yer açık kalır). Betik varken ([ft-ah-js]) gecikmeyi o sayar, animasyon gecikmesi 0 olur. */
+/*
+   EN: Hidden state. Without the script the close delay is an animation delay ("backwards": during the wait the
+       first frame applies, so the bar stays open); with the script ([ft-ah-js]) the script counts it.
+   TR: Gizli durum. Betik yoksa kapanış gecikmesi animasyon gecikmesidir ("backwards": beklerken ilk kare uygulanır, çubuk
+   açık kalır); betik varken ([ft-ah-js]) gecikmeyi betik sayar. */
 #main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]) #nav-bar {
+  /* EN: The bar is drawn over the page, so it needs its own opaque background (with vertical tabs it is transparent,
+         and with Windows Mica the window behind it is transparent too). Copied from Firefox's own rule for the
+         expanded vertical bar, which also lies over the page (sidebar.css, [sidebar-launcher-expanded]): the theme's
+         toolbox color/gradient on top, and an opaque backdrop matching light/dark underneath. Follows theme changes.
+     TR: Çubuk sayfanın üstüne çizildiği için kendi opak zemini olmalı (dikey sekmelerde saydamdır, Windows Mica'da arkasındaki
+         pencere de saydamdır). Firefox'un sayfanın üstüne açılan genişlemiş dikey çubuk kuralından alındı (sidebar.css,
+         [sidebar-launcher-expanded]): üstte temanın araç kutusu rengi/gradyanı, altta açık/koyuya uyan opak bir zemin.
+         Tema değişince kendiliğinden uyar. */
+  color: var(--toolbox-text-color);
+  background-image: var(--toolbox-background-gradient, none), linear-gradient(var(--toolbox-background-color), var(--toolbox-background-color)) !important;
+  background-size: 100vw 100vh, auto !important;
+  background-color: light-dark(#e8e8e8, #202020) !important;
   margin-top: calc(-1 * var(--ah-d));
   clip-path: var(--ah-clip-hidden);
   transition: none !important;
-  animation: ah-out var(--ah-speed) linear var(--ah-close-delay) backwards,
-             ah-out-m var(--ah-speed) step-end var(--ah-close-delay) backwards;
+  animation: ah-out var(--ah-speed) ease-in var(--ah-close-delay) backwards;
 }
-#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off])[ft-ah-js] #nav-bar {
-  animation-delay: 0s, 0s;
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]) #browser {
+  animation: ah-out-b var(--ah-speed) linear var(--ah-close-delay) backwards;
 }
-#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]) #nav-bar:is(:hover, :focus-within, :has(#urlbar[open], toolbarbutton[open])),
-#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off])[ft-ah-js] #nav-bar[ft-ah-open] {
+/*
+   EN: The toolbox keeps z-index 5 (above the expanded vertical bar) until the closing slide ends; otherwise the
+       expanded vertical bar jumped over the still-visible bar the moment it started closing (blink on the left).
+       Done with a delayed TRANSITION, not an animation: z-index 3 has to be !important (Firefox's own rule beat it
+       and the bookmarks bar ended up under the page), and only transitions win over !important.
+   TR: Araç kutusu kapanış kayması bitene kadar z-index 5'te (genişlemiş dikey çubuğun üstünde) kalır; yoksa çubuk kapanmaya
+   başladığı anda genişlemiş dikey çubuk hâlâ görünen çubuğun üstüne atlıyordu (solda göz kırpma). Animasyonla değil
+   gecikmeli GEÇİŞLE (transition) yapılır: z-index 3 !important olmalı (Firefox'un kendi kuralı onu eziyordu, yer imi çubuğu
+   sayfanın altında kalıyordu) ve !important'ı yalnızca geçişler ezebilir. */
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]) #navigator-toolbox {
+  transition: z-index 0s linear calc(var(--ah-close-delay) + var(--ah-speed)) !important;
+}
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off])[ft-ah-js] #navigator-toolbox {
+  transition-delay: var(--ah-speed) !important;
+}
+/*
+   EN: Vertical bar: the top of the vertical bar is ALWAYS left empty (--ah-side-gap), so the first tab never sits
+       in the area the top bar covers. The vertical bar does not move with #browser (measured), so the gap is
+       fixed and the tabs stay still when the bar opens. Divided by --vt-scale because sidebar-main is zoomed.
+       It is a MARGIN, not padding: Firefox expands the vertical bar when the mouse enters the sidebar-main box
+       (browser-sidebar.js getMouseTargetRect), so with padding the empty gap expanded it while the mouse was on its
+       way to the top bar. With margin the gap is outside that box.
+   TR: Dikey çubuk: dikey çubuğun tepesi HER ZAMAN boş bırakılır (--ah-side-gap); ilk sekme üst çubuğun örttüğü alanda
+   hiç durmaz. Dikey çubuk #browser ile birlikte kaymaz (ölçüldü), bu yüzden boşluk sabittir; çubuk açılınca sekmeler kımıldamaz.
+   sidebar-main zoom'lu olduğu için --vt-scale'e bölünür.
+   Dolgu (padding) değil KENAR BOŞLUĞU (margin): Firefox dikey çubuğu fare sidebar-main kutusuna girince genişletir
+   (browser-sidebar.js getMouseTargetRect); padding'de fare üst çubuğa giderken boş alan da çubuğu genişletiyordu.
+   margin'de boşluk o kutunun dışında kalır. */
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]) sidebar-main {
+  margin-top: calc(var(--ah-side-gap) / var(--vt-scale, 1)) !important;
+}
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off])[ft-ah-js] :is(#nav-bar, #browser) {
+  animation-delay: 0s;
+}
+
+/*
+   EN: Open state. Selectors are on the root, one :has() each: nested :has() is invalid and would drop the rule.
+   TR: Açık durum. Seçiciler kökte, her birinde tek :has(): iç içe :has() geçersizdir ve kuralı düşürür. */
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar:is(:hover, :focus-within)) #nav-bar,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar #urlbar[open]) #nav-bar,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar toolbarbutton[open]) #nav-bar,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off])[ft-ah-js]:has(#nav-bar[ft-ah-open]) #nav-bar {
   margin-top: 0;
   clip-path: var(--ah-clip-shown);
-  animation: ah-in var(--ah-speed) linear,
-             ah-in-m var(--ah-speed) step-end;
+  animation: ah-in var(--ah-speed) ease-out;
+}
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar:is(:hover, :focus-within)) #browser,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar #urlbar[open]) #browser,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar toolbarbutton[open]) #browser,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off])[ft-ah-js]:has(#nav-bar[ft-ah-open]) #browser {
+  margin-top: calc(-1 * var(--ah-d)) !important;
+  animation: none;
+}
+/*
+   EN: While the top bar is open it stays ABOVE the expanded vertical bar (whose z-index is 4), so an expanded
+       vertical bar can never cover the back button and the other top bar buttons.
+   TR: Üst çubuk açıkken genişlemiş dikey çubuğun (z-index 4) ÜSTÜNDE kalır; genişleyen dikey çubuk geri düğmesini ve diğer
+   üst çubuk düğmelerini hiçbir zaman örtemez. */
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar:is(:hover, :focus-within)) #navigator-toolbox,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar #urlbar[open]) #navigator-toolbox,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]):not([ft-ah-js]):has(#nav-bar toolbarbutton[open]) #navigator-toolbox,
+#main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off])[ft-ah-js]:has(#nav-bar[ft-ah-open]) #navigator-toolbox {
+  z-index: 5 !important;
+  transition: none !important;
 }
 /* @ft:end topbar-autohide */
 

@@ -247,4 +247,191 @@
         root.setAttribute('ft-ah-js', '');
         update();
     });
+    // ------------------------------------------------------------------------------------------------------------
+    // [ui:sidebar-under-topbar]  userChrome.css: @ft:begin topbar-autohide (#nav-bar[ft-ah-open], sidebar-main margin)
+    // EN: Firefox expands the vertical bar when the mouse is inside the sidebar-main rectangle; it checks this by
+    // EN: coordinates only (SidebarController.getMouseTargetRect + MousePosTracker), so the open top bar lying over
+    // EN: the vertical bar's top edge did not stop it. Moving the mouse down to the back button expanded the vertical
+    // EN: bar, and its view-transition animation made the top bar blink. While the top bar is open, the part of the
+    // EN: rectangle under it is cut off.
+    // TR: Firefox dikey çubuğu fare sidebar-main dikdörtgeninin içindeyken genişletir; bunu yalnızca koordinatla denetler
+    // TR: (SidebarController.getMouseTargetRect + MousePosTracker), bu yüzden dikey çubuğun üst kenarına binen açık üst
+    // TR: çubuk onu durdurmuyordu. Fare geri düğmesine inerken dikey çubuk genişliyor, geçiş animasyonu da üst çubuğu
+    // TR: kırpıştırıyordu. Üst çubuk açıkken dikdörtgenin onun altında kalan kısmı kesilir.
+    // ------------------------------------------------------------------------------------------------------------
+    section('sidebar-under-topbar', () => {
+        const SC = window.SidebarController;
+        const navBar = document.getElementById('nav-bar');
+        if (!SC || !navBar || typeof SC.getMouseTargetRect !== 'function' || SC.__ftUnderTopbar) return;
+        SC.__ftUnderTopbar = true;
+        const orig = SC.getMouseTargetRect;
+        SC.getMouseTargetRect = function () {
+            const r = orig.call(this);
+            if (navBar.hasAttribute('ft-ah-open') && !root.hasAttribute('ft-autohide-off')) {
+                const bottom = window.windowUtils.getBoundsWithoutFlushing(navBar).bottom;
+                if (bottom > r.top) return { ...r, top: Math.min(bottom, r.bottom) };
+            }
+            return r;
+        };
+
+        // EN: Even so, the vertical bar expands once the mouse goes below the top bar while it is still open (close
+        // EN: delay). Firefox animates that with a view transition, and for its length the open top bar blinked
+        // EN: (measured: the bar's position/z-index/opacity did not change, it is how the transition is drawn).
+        // EN: 1) Hover-expand (debouncedMouseEnter) while the top bar is open is POSTPONED: the top bar closes with its
+        // EN:    normal delay (--ah-close-delay), and once its slide (--ah-speed) is over the vertical bar expands with
+        // EN:    Firefox's animation, but only if the mouse is still on it. If the mouse went back to the top bar, nothing
+        // EN:    happens.
+        // EN: 2) Any other vertical bar change while the top bar is open (e.g. the sidebar button in the top bar was
+        // EN:    clicked) happens without animation, so it cannot blink.
+        // TR: Yine de fare üst çubuk hâlâ açıkken (kapanış gecikmesi) onun altına inince dikey çubuk genişler. Firefox bunu
+        // TR: görünüm geçişiyle canlandırır ve süresince açık üst çubuk göz kırpıyordu (ölçüldü: çubuğun konumu/z-index'i/
+        // TR: saydamlığı değişmedi, geçişin çiziliş biçimi).
+        // TR: 1) Üst çubuk açıkken fareyle genişleme (debouncedMouseEnter) ERTELENİR: üst çubuk normal gecikmesiyle
+        // TR:    (--ah-close-delay) kapanır, kayması (--ah-speed) bitince dikey çubuk Firefox'un animasyonuyla genişler; ama
+        // TR:    yalnızca fare hâlâ üstündeyse. Fare üst çubuğa döndüyse hiçbir şey olmaz.
+        // TR: 2) Üst çubuk açıkken dikey çubuktaki diğer her değişiklik (örn. üst çubuktaki kenar çubuğu düğmesine tıklandı)
+        // TR:    animasyonsuz olur, böylece göz kırpamaz.
+        const barOpen = () => navBar.hasAttribute('ft-ah-open') && !root.hasAttribute('ft-autohide-off');
+        function slideMs() {
+            const v = getComputedStyle(root).getPropertyValue('--ah-speed').trim();
+            const n = parseFloat(v);
+            if (isNaN(n)) return 150;
+            return v.endsWith('ms') ? n : n * 1000;
+        }
+        const whenBarClosed = () => new Promise((resolve) => {
+            if (!barOpen()) return resolve();
+            const mo = new MutationObserver(() => {
+                if (!barOpen()) { mo.disconnect(); resolve(); }
+            });
+            mo.observe(navBar, { attributes: true, attributeFilter: ['ft-ah-open'] });
+            mo.observe(root, { attributes: true, attributeFilter: ['ft-autohide-off'] });
+        });
+
+        if (typeof SC.debouncedMouseEnter === 'function') {
+            const origEnter = SC.debouncedMouseEnter;
+            let waiting = false;
+            SC.debouncedMouseEnter = function (...args) {
+                if (!barOpen()) return origEnter.apply(this, args);
+                if (waiting) return;
+                waiting = true;
+                whenBarClosed()
+                    .then(() => new Promise(res => setTimeout(res, slideMs() + 20)))
+                    .then(() => {
+                        waiting = false;
+                        if (!barOpen() && !this._state?.launcherExpanded && this._checkIsHoveredOverLauncher?.()) {
+                            origEnter.apply(this, args);
+                        } else {
+                            this._mouseEnterDeferred?.resolve();
+                        }
+                    });
+            };
+        }
+        if (typeof SC._maybeAnimate === 'function') {
+            const origAnimate = SC._maybeAnimate;
+            SC._maybeAnimate = function (callback, ...rest) {
+                if (barOpen()) return callback();
+                return origAnimate.call(this, callback, ...rest);
+            };
+        }
+    });
+
+    // ------------------------------------------------------------------------------------------------------------
+    // [ui:bookmarks-autohide]  userChrome.css: @ft:begin bookmarks-autohide ([ft-bm-autohide], #PersonalToolbar[ft-bm-open])
+    // EN: 1) Adds "Auto-hide the bookmarks toolbar" to the bookmarks bar's right-click menu (placesContext, shown only
+    // EN:    when the click was on the bookmarks bar) and to the toolbar context menu. The choice is kept in the
+    // EN:    userChrome.bookmarks-autohide pref and applies to every window; while on, ft-bm-autohide is set on the root.
+    // EN: 2) Decides when the bar is open (#PersonalToolbar[ft-bm-open]): mouse over it, keyboard focus in it, a
+    // EN:    bookmark folder open, a right-click menu opened from it, or a drag over it. Closes after --bm-close-delay.
+    // TR: 1) Yer imi çubuğunun sağ tık menüsüne (placesContext; yalnızca yer imi çubuğuna tıklanınca görünür) ve araç çubuğu
+    // TR:    sağ tık menüsüne "Yer imleri çubuğunu otomatik gizle" ekler. Seçim userChrome.bookmarks-autohide ayarında
+    // TR:    saklanır, tüm pencerelere uygulanır; açıkken kökte ft-bm-autohide olur.
+    // TR: 2) Çubuğun ne zaman açık olacağına karar verir (#PersonalToolbar[ft-bm-open]): fare üstündeyken, klavye odağı
+    // TR:    içindeyken, bir yer imi klasörü açıkken, ondan açılmış bir sağ tık menüsü açıkken ya da üstüne sürüklenirken.
+    // TR:    --bm-close-delay sonra kapanır.
+    // ------------------------------------------------------------------------------------------------------------
+    section('bookmarks-autohide', () => {
+        if (root.__bmAutohide) return;
+        root.__bmAutohide = true;
+
+        const bar = document.getElementById('PersonalToolbar');
+        if (!bar) return;
+
+        const PREF = 'userChrome.bookmarks-autohide';
+        const enabled = () => Services.prefs.getBoolPref(PREF, true);
+        const apply = () => root.toggleAttribute('ft-bm-autohide', enabled());
+        const observer = { observe: apply };
+        Services.prefs.addObserver(PREF, observer);
+        window.addEventListener('unload', () => Services.prefs.removeObserver(PREF, observer), { once: true });
+        apply();
+
+        // EN: Menu items. ignore-item="true" makes the Places controller leave them alone (it otherwise hides items
+        // EN: whose selection type does not match); their visibility is set here.
+        // TR: Menü öğeleri. ignore-item="true" Places denetleyicisinin onlara dokunmamasını sağlar (yoksa seçim türü
+        // TR: uymayan öğeleri gizler); görünürlükleri burada ayarlanır.
+        const isTr = Services.locale.appLocaleAsBCP47.startsWith('tr');
+        const label = isTr ? 'Yer imleri çubuğunu otomatik gizle' : 'Auto-hide the bookmarks toolbar';
+        function addItem(menu, id, atEnd, onlyFromBar) {
+            if (!menu || document.getElementById(id)) return;
+            const item = document.createXULElement('menuitem');
+            item.id = id;
+            item.setAttribute('type', 'checkbox');
+            item.setAttribute('label', label);
+            item.setAttribute('ignore-item', 'true');
+            item.addEventListener('command', () => Services.prefs.setBoolPref(PREF, !enabled()));
+            const sep = document.createXULElement('menuseparator');
+            sep.setAttribute('ignore-item', 'true');
+            if (atEnd) menu.append(sep, item); else menu.prepend(item, sep);
+            menu.addEventListener('popupshowing', (e) => {
+                if (e.target !== menu) return;
+                const show = !onlyFromBar || !!menu.triggerNode?.closest?.('#PersonalToolbar');
+                item.hidden = sep.hidden = !show;
+                item.toggleAttribute('checked', enabled());
+            });
+        }
+        addItem(document.getElementById('placesContext'), 'ft-bm-autohide-places', true, true);
+        addItem(document.getElementById('toolbar-context-menu'), 'ft-bm-autohide-toolbar', false, false);
+
+        // EN: Popups opened from the bar (folders, chevron, right-click menu) keep it open.
+        // TR: Çubuktan açılan açılır menüler (klasörler, », sağ tık menüsü) onu açık tutar.
+        const popups = new Set();
+        let dragging = false;
+        let closeTimer = null;
+        function closeDelay() {
+            const v = getComputedStyle(root).getPropertyValue('--bm-close-delay').trim();
+            const n = parseFloat(v);
+            if (isNaN(n)) return 600;
+            return v.endsWith('ms') ? n : n * 1000;
+        }
+        const want = () => dragging || popups.size > 0 || bar.matches(':hover, :focus-within');
+        function update() {
+            if (want()) {
+                clearTimeout(closeTimer);
+                closeTimer = null;
+                bar.setAttribute('ft-bm-open', '');
+            } else if (bar.hasAttribute('ft-bm-open') && !closeTimer) {
+                closeTimer = setTimeout(() => {
+                    closeTimer = null;
+                    if (!want()) bar.removeAttribute('ft-bm-open');
+                }, closeDelay());
+            }
+        }
+        const later = () => setTimeout(update, 0);
+
+        document.addEventListener('popupshown', (e) => {
+            const p = e.target;
+            const fromBar = bar.contains(p) || p.triggerNode?.closest?.('#PersonalToolbar') || p.anchorNode?.closest?.('#PersonalToolbar');
+            if (fromBar) { popups.add(p); later(); }
+        });
+        document.addEventListener('popuphidden', (e) => {
+            if (popups.delete(e.target)) later();
+        });
+        for (const type of ['mouseenter', 'mouseleave', 'focusin', 'focusout']) bar.addEventListener(type, later);
+        bar.addEventListener('dragenter', () => { dragging = true; later(); });
+        bar.addEventListener('dragleave', (e) => {
+            if (!bar.contains(e.relatedTarget)) { dragging = false; later(); }
+        });
+        bar.addEventListener('drop', () => { dragging = false; later(); });
+        window.addEventListener('dragend', () => { dragging = false; later(); }, true);
+        update();
+    });
 })();
