@@ -376,8 +376,13 @@
         },
 
         async getAddonManager() {
-            try { return ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs').AddonManager; }
-            catch (e) { return null; }
+            // İleride moz-src:/// altına taşınırsa diye iki adres de denenir; olmazsa null (betik kırılmaz).
+            for (const url of ['resource://gre/modules/AddonManager.sys.mjs',
+                               'moz-src:///toolkit/mozapps/extensions/AddonManager.sys.mjs']) {
+                try { const m = ChromeUtils.importESModule(url); if (m && m.AddonManager) return m.AddonManager; } catch (e) {}
+            }
+            console.warn('[ExtensionToggleManager] AddonManager yüklenemedi.');
+            return null;
         },
 
         currentSearch(doc) {

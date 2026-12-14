@@ -632,10 +632,24 @@
 
     let lastText = '';
     let langDetector = null;
+    let langDetectorFailed = false;
+    // Firefox 163+ modülü moz-src:/// altına taşıdı; sürüme uygun adres önce denenir.
+    function loadLangDetector() {
+        const major = parseInt(Services.appinfo.version, 10) || 0;
+        const urls = ['moz-src:///toolkit/components/translations/LanguageDetector.sys.mjs',
+                      'resource://gre/modules/translations/LanguageDetector.sys.mjs'];
+        if (major < 163) urls.reverse();
+        for (const url of urls) {
+            try { const m = ChromeUtils.importESModule(url); if (m && m.LanguageDetector) return m.LanguageDetector; } catch (e) {}
+        }
+        console.warn('[translate] LanguageDetector yüklenemedi, dil algılama kapalı (çeviri çalışır).');
+        return null;
+    }
     // Firefox'un yerleşik (yerel, çevrimdışı) dil algılayıcısı; emin değilse ya da hata olursa '' döner
     async function detectLang(text) {
         try {
-            langDetector ??= ChromeUtils.importESModule('resource://gre/modules/translations/LanguageDetector.sys.mjs').LanguageDetector;
+            if (!langDetector && !langDetectorFailed) { langDetector = loadLangDetector(); langDetectorFailed = !langDetector; }
+            if (!langDetector) return '';
             const r = await langDetector.detectLanguage(text.slice(0, 2000));
             if (!r || !r.language || r.language === 'und' || (SETTINGS.requireConfident && !r.confident)) return '';
             return r.language.split('-')[0].toUpperCase();

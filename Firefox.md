@@ -142,7 +142,7 @@ siler), `sessionStorage.clear()` + `win.gc` (oturumları bozar, `win.gc` zaten t
 (var olduğu doğrulanmadı, sessiz no-op). Kalan: GC/CC/Minimize (+ sekme kapanışı/zamanlayıcı).
 
 ### 7.2 `tab_trimmer.uc.js` (Helium `BackgroundTabTrimPolicy` ile hizalı)
-Çalışma kümesini `EmptyWorkingSet` ile kırpar (ctypes, `K32EmptyWorkingSet`; `ctypes` Firefox'ta hâlâ var).
+Çalışma kümesini `EmptyWorkingSet` ile kırpar (ctypes, `K32EmptyWorkingSet`; `ctypes` Firefox'ta hâlâ var; 163'ten itibaren adresi `moz-src:///toolkit/components/ctypes/ctypes.sys.mjs`).
 Politika, Helium'unkine göre:
 - Gizli süreç (görünür sekmesi, ses/PiP/paylaşımı/yüklemesi yok) 10 sn sonra kırpılır, **her gizli dönemde
   bir kez** (`TRIM_ONCE_PER_EPISODE`).

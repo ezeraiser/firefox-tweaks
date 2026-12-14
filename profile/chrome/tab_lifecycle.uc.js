@@ -399,8 +399,26 @@
     const PROCESS_SET_QUOTA = 0x0100;
     const PROCESS_QUERY_INFORMATION = 0x0400;
     let api = null;
+    // Sürüme göre modül yükleyici: Firefox 163+ bazı modülleri resource://gre/modules/ yerine
+    // moz-src:/// altına taşıdı. Sürüme uygun adres önce denenir, olmazsa diğeri; hiçbiri olmazsa null döner (fırlatmaz).
+    function importModuleCompat(name, mozSrcPath, resourcePath) {
+        const major = parseInt(Services.appinfo.version, 10) || 0;
+        const urls = [`moz-src:///${mozSrcPath}`, `resource://gre/modules/${resourcePath}`];
+        if (major < 163) urls.reverse();
+        for (const url of urls) {
+            try { const m = ChromeUtils.importESModule(url); if (m && m[name]) return m[name]; } catch (e) {}
+        }
+        console.warn(`[${TAG}] ${name} modülü yüklenemedi (Firefox ${Services.appinfo.version}); denenen: ${urls.join(', ')}`);
+        return null;
+    }
+    function loadCtypes() {
+        if (typeof globalThis.ctypes === 'object' && globalThis.ctypes) return globalThis.ctypes;
+        const c = importModuleCompat('ctypes', 'toolkit/components/ctypes/ctypes.sys.mjs', 'ctypes.sys.mjs');
+        if (!c) throw new Error('ctypes bulunamadı');
+        return c;
+    }
     try {
-        const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs');
+        const ctypes = loadCtypes();
         const lib = ctypes.open('kernel32.dll');
         api = {
             lib,
@@ -410,11 +428,12 @@
             EmptyWorkingSet: lib.declare('K32EmptyWorkingSet', ctypes.winapi_abi, ctypes.int32_t, ctypes.voidptr_t)
         };
     } catch (e) {
-        logErr('ctypes/kernel32 yüklenemedi, betik devre dışı:', e);
-        return;
+        console.warn('[' + TAG + '] ctypes yüklenemedi, bellek kırpma devre dışı (diğer özellikler çalışır):', e && e.message);
+        api = null;
     }
 
     function trimPid(pid, allowParent = false) {
+        if (!api) return false;
         if (!pid || (pid === Services.appinfo.processID && !allowParent)) return false;
         let handle = null;
         try {
@@ -702,6 +721,8 @@
                     }
                 }
             } else if (stage === 'trim') {
+                // ctypes yoksa kırpma yapılamaz; önceki gc/cc/minimize aşamaları belleği zaten serbest bırakır.
+                if (!api) { res.notes.push('trim yok (ctypes)'); continue; }
                 for (const t of targets) if (trimPid(t.pid, t.cls === 'main')) { mark(t); g.trimCount++; }
             }
             res.counts[stage] = n;
@@ -1083,7 +1104,7 @@
         try { WAKE_EVENTS.forEach(ev => window.removeEventListener(ev, onWindowWake)); } catch (e) {}
         // Pencere kapanırken uyuyan sekmeleri çöz
         try { for (const tab of gBrowser.tabs) { const st = state.get(tab); if (st) unfreezeTab(tab, st); } } catch (e) {}
-        try { api.lib.close(); } catch (e) {}
+        try { if (api) api.lib.close(); } catch (e) {}
         fileLog('I', ['durdu (pencere kapandı)']);
         delete window.TabLifecycle;
     }
