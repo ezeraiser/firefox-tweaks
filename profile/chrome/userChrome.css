@@ -363,6 +363,17 @@ sidebar-main { zoom: var(--vt-scale); }
   transition: none !important;
   animation: ah-out var(--ah-speed) ease-in var(--ah-close-delay) backwards;
 }
+/*
+   EN: Bookmarks bar at the top ([ft-bm-top]): it sits below #nav-bar inside the toolbox, so when the top bar opens it
+       is pushed down over the page too. Give it the same opaque background, otherwise the page shows through it.
+   TR: Yer imi çubuğu üstteyken ([ft-bm-top]): araç kutusunda #nav-bar'ın altındadır; üst çubuk açılınca o da sayfanın
+   üstüne itilir. Aynı opak zemini alır, yoksa sayfa arkasından görünür. */
+#main-window[ft-bm-top]:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]) #PersonalToolbar {
+  color: var(--toolbox-text-color);
+  background-image: var(--toolbox-background-gradient, none), linear-gradient(var(--toolbox-background-color), var(--toolbox-background-color)) !important;
+  background-size: 100vw 100vh, auto !important;
+  background-color: light-dark(#e8e8e8, #202020) !important;
+}
 #main-window:not([customizing]):not([inFullscreen]):not([sizemode="normal"]):not([ft-autohide-off]) #browser {
   animation: ah-out-b var(--ah-speed) linear var(--ah-close-delay) backwards;
 }
