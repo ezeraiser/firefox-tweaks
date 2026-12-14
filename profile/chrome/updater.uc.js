@@ -11,8 +11,7 @@
         REPO: 'ezeraiser/firefox-tweaks',
         SOURCE: 'release',            // 'release': son yayımlanan release | 'branch': BRANCH'in son commit'i
         BRANCH: 'main',
-        CHECK_INTERVAL_HOURS: 6,      // açılışta bir kez, sonra açık kaldıkça bu sıklıkla
-        START_DELAY_MS: 15000,        // açılışı yavaşlatmamak için gecikme
+        START_DELAY_MS: 15000,        // açılışta bir kez kontrol; açılışı yavaşlatmamak için gecikme
         // depo yolu öneki -> yerel klasör ('chrome' veya 'profile')
         MAP: [
             { prefix: 'profile/chrome/', dir: 'chrome' },
@@ -20,8 +19,9 @@
         ]
     };
     const TAG = 'updater';
-    const PREF_LAST = 'uc.updater.lastCheck';
-    const PREF_SKIP = 'uc.updater.skipSha';
+    const PREF_VER = 'uc.updater.installedVersion'; // kurulu release etiketi (ör. v1.0.2)
+    const PREF_SKIP = 'uc.updater.skipVersion';
+    try { Services.prefs.clearUserPref('uc.updater.lastCheck'); Services.prefs.clearUserPref('uc.updater.skipSha'); } catch (e) {}
     const NOTE_ID = 'uc-updater';
 
     const warn = (...a) => console.warn('[' + TAG + ']', ...a);
@@ -67,7 +67,7 @@
         return r.json();
     }
 
-    async function findUpdate() {
+    async function findUpdate(force) {
         const api = `https://api.github.com/repos/${CONFIG.REPO}`;
         // Kaynak: son GitHub release'i (taslak/ön sürümler hariç). Release yoksa CONFIG.BRANCH.
         let ref = CONFIG.BRANCH, title = '';
@@ -77,6 +77,10 @@
                 ref = rel.tag_name; title = rel.name || rel.tag_name;
             } catch (e) { warn('release bulunamadı, dala bakılıyor:', e.message); }
         }
+        const version = ref;
+        const installed = Services.prefs.getStringPref(PREF_VER, '');
+        // Sürüm kodu aynıysa dosyalara hiç bakma.
+        if (!force && CONFIG.SOURCE === 'release' && version === installed) return null;
         const commit = await getJson(`${api}/commits/${encodeURIComponent(ref)}`);
         const sha = commit.sha;
         const tree = await getJson(`${api}/git/trees/${sha}?recursive=1`);
@@ -87,7 +91,7 @@
             if (!local) continue;
             if (!(await sameAsRemote(local, e.sha))) changed.push({ repoPath: e.path, local, sha: e.sha });
         }
-        return { sha, message: title || (commit.commit && commit.commit.message || '').split('\n')[0], changed };
+        return { sha, version, message: title || (commit.commit && commit.commit.message || '').split('\n')[0], changed };
     }
 
     async function install(upd) {
@@ -111,6 +115,7 @@
             await IOUtils.makeDirectory(PathUtils.parent(f.local), { createAncestors: true });
             await IOUtils.write(f.local, f.bytes, { tmpPath: f.local + '.tmp' });
         }
+        if (CONFIG.SOURCE === 'release') Services.prefs.setStringPref(PREF_VER, upd.version);
         return backup;
     }
 
@@ -133,7 +138,8 @@
     function showUpdate(upd) {
         const names = upd.changed.map(f => f.repoPath.split('/').pop());
         const list = names.length > 4 ? names.slice(0, 4).join(', ') + ` +${names.length - 4}` : names.join(', ');
-        notify(`Firefox-Tweaks güncellemesi var: "${upd.message}" (${list})`, [
+        const from = Services.prefs.getStringPref(PREF_VER, '');
+        notify(`Firefox-Tweaks ${from ? from + ' → ' : ''}${upd.version} güncellemesi var: "${upd.message}" (${list})`, [
             {
                 label: 'Güncelle', accessKey: 'G',
                 callback: () => {
@@ -149,28 +155,30 @@
             },
             {
                 label: 'Bu sürümü atla', accessKey: 'A',
-                callback: () => { Services.prefs.setStringPref(PREF_SKIP, upd.sha); }
+                callback: () => { Services.prefs.setStringPref(PREF_SKIP, upd.version); }
             }
         ]);
     }
 
     async function check(force = false) {
-        Services.prefs.setIntPref(PREF_LAST, Math.floor(Date.now() / 1000));
-        const upd = await findUpdate();
-        if (!upd.changed.length) return;
-        if (!force && Services.prefs.getStringPref(PREF_SKIP, '') === upd.sha) return;
+        const upd = await findUpdate(force);
+        if (!upd) return; // kurulu sürüm güncel
+        if (!upd.changed.length) {
+            // Dosyalar zaten bu sürümle aynı: sürüm kodunu kaydet, bildirme.
+            if (CONFIG.SOURCE === 'release') Services.prefs.setStringPref(PREF_VER, upd.version);
+            if (force) notify(`Firefox-Tweaks güncel (${upd.version}).`, []);
+            return;
+        }
+        if (!force && Services.prefs.getStringPref(PREF_SKIP, '') === upd.version) return;
         showUpdate(upd);
     }
 
     // Elle kontrol: Tarayıcı Konsolu'nda  ucUpdaterCheck()
     window.ucUpdaterCheck = () => check(true).catch(e => warn('kontrol hatası', e));
 
-    // Her açılışta bir kez (yalnızca ilk pencerede), sonra açık kaldıkça CHECK_INTERVAL_HOURS'ta bir.
-    // Sonradan açılan pencereler kontrol etmez.
+    // Her açılışta bir kez, yalnızca ilk pencerede. Sonradan açılan pencereler kontrol etmez.
     let windows = 0;
     for (const w of Services.wm.getEnumerator('navigator:browser')) if (w.__ucUpdaterLoaded) windows++;
     if (windows > 1) return;
-    const run = () => check().catch(e => warn('kontrol hatası', e));
-    window.setTimeout(run, CONFIG.START_DELAY_MS);
-    window.setInterval(run, CONFIG.CHECK_INTERVAL_HOURS * 3600 * 1000);
+    window.setTimeout(() => check().catch(e => warn('kontrol hatası', e)), CONFIG.START_DELAY_MS);
 })();
