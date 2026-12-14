@@ -11,7 +11,7 @@
         REPO: 'ezeraiser/firefox-tweaks',
         SOURCE: 'release',            // 'release': son yayımlanan release | 'branch': BRANCH'in son commit'i
         BRANCH: 'main',
-        CHECK_INTERVAL_HOURS: 6,      // en fazla bu sıklıkla kontrol
+        CHECK_INTERVAL_HOURS: 6,      // açılışta bir kez, sonra açık kaldıkça bu sıklıkla
         START_DELAY_MS: 15000,        // açılışı yavaşlatmamak için gecikme
         // depo yolu öneki -> yerel klasör ('chrome' veya 'profile')
         MAP: [
@@ -155,10 +155,7 @@
     }
 
     async function check(force = false) {
-        const now = Math.floor(Date.now() / 1000);
-        const last = Services.prefs.getIntPref(PREF_LAST, 0);
-        if (!force && now - last < CONFIG.CHECK_INTERVAL_HOURS * 3600) return;
-        Services.prefs.setIntPref(PREF_LAST, now); // diğer pencereler tekrar kontrol etmesin
+        Services.prefs.setIntPref(PREF_LAST, Math.floor(Date.now() / 1000));
         const upd = await findUpdate();
         if (!upd.changed.length) return;
         if (!force && Services.prefs.getStringPref(PREF_SKIP, '') === upd.sha) return;
@@ -168,5 +165,12 @@
     // Elle kontrol: Tarayıcı Konsolu'nda  ucUpdaterCheck()
     window.ucUpdaterCheck = () => check(true).catch(e => warn('kontrol hatası', e));
 
-    window.setTimeout(() => { check().catch(e => warn('kontrol hatası', e)); }, CONFIG.START_DELAY_MS);
+    // Her açılışta bir kez (yalnızca ilk pencerede), sonra açık kaldıkça CHECK_INTERVAL_HOURS'ta bir.
+    // Sonradan açılan pencereler kontrol etmez.
+    let windows = 0;
+    for (const w of Services.wm.getEnumerator('navigator:browser')) if (w.__ucUpdaterLoaded) windows++;
+    if (windows > 1) return;
+    const run = () => check().catch(e => warn('kontrol hatası', e));
+    window.setTimeout(run, CONFIG.START_DELAY_MS);
+    window.setInterval(run, CONFIG.CHECK_INTERVAL_HOURS * 3600 * 1000);
 })();
