@@ -3,6 +3,7 @@
 // @description    The small helpers userChrome.css needs, in one file. Each section only measures or tags elements;
 //                 userChrome.css does the drawing. Sections and the userChrome.css blocks they feed (search for the
 //                 same "[ui:...]" tag in both files):
+//                   [ui:bookmarks-position] [ft-bm-top] from userChrome.bookmarks-bottom     -> bar at top (default place)
 //                   [ui:bookmarks-bottom]  --bm-left / --bm-right, sidebar button alignment  -> @ft:begin bookmarks-bottom
 //                   [ui:bookmark-host-tag] data-bm-host on bookmark buttons                  -> dark-theme icon inversion
 //                   [ui:urlbar-domain]     data-host on #urlbar                              -> @ft:begin urlbar-domain-only
@@ -32,6 +33,24 @@
     // TR: userChrome.css'in yer imi çubuğunu dikey çubuğun bittiği yerden başlatması için sayfa alanının
     // TR: (#tabbrowser-tabbox) sol/sağ kenarını ölçüp --bm-left / --bm-right değişkenlerine yazar.
     // ------------------------------------------------------------------------------------------------------------
+    // EN: userChrome.bookmarks-bottom (default true): false sets [ft-bm-top] on the root, which turns off the
+    // EN: bookmarks-bottom and bookmarks-autohide CSS so the bar stays in its default place (top, under the address bar).
+    // TR: userChrome.bookmarks-bottom (varsayılan true): false olunca köke [ft-bm-top] yazılır; bookmarks-bottom ve
+    // TR: bookmarks-autohide CSS'i kapanır, çubuk Firefox'un varsayılan yerinde (üstte, adres çubuğunun altında) kalır.
+    const BM_BOTTOM_PREF = 'userChrome.bookmarks-bottom';
+    const bmBottom = () => Services.prefs.getBoolPref(BM_BOTTOM_PREF, true);
+    const bmBottomListeners = [];
+    section('bookmarks-position', () => {
+        const apply = () => {
+            root.toggleAttribute('ft-bm-top', !bmBottom());
+            for (const fn of bmBottomListeners) { try { fn(); } catch (e) { console.error('ui.uc.js [ui:bookmarks-position]', e); } }
+        };
+        const observer = { observe: apply };
+        Services.prefs.addObserver(BM_BOTTOM_PREF, observer);
+        window.addEventListener('unload', () => Services.prefs.removeObserver(BM_BOTTOM_PREF, observer), { once: true });
+        root.toggleAttribute('ft-bm-top', !bmBottom());
+    });
+
     section('bookmarks-bottom', () => {
         const content = document.getElementById('tabbrowser-tabbox');
         if (!content || content.__bmBottom) return;
@@ -69,6 +88,7 @@
                 alignSidebarButtons.sheet = new CSSStyleSheet();
                 sr.adoptedStyleSheets = [...sr.adoptedStyleSheets, alignSidebarButtons.sheet];
             }
+            if (!bmBottom()) { alignSidebarButtons.sheet.replaceSync(''); return; } // çubuk üstte: hizalama yok
             alignSidebarButtons.sheet.replaceSync(
                 `.overflow-button { translate: 0 ${ARROW_CENTER_FROM_BOTTOM - target}px; }
                  .tools-and-extensions:not(.overflow-button)[orientation="horizontal"] { translate: 0 ${TOOLS_ROW_CENTER_FROM_BOTTOM - target}px; }`);
@@ -80,6 +100,7 @@
         window.addEventListener('resize', update);
         update();
         alignSidebarButtons();
+        bmBottomListeners.push(alignSidebarButtons);
     });
 
     // ------------------------------------------------------------------------------------------------------------
@@ -370,22 +391,35 @@
         // TR: uymayan öğeleri gizler); görünürlükleri burada ayarlanır.
         const isTr = Services.locale.appLocaleAsBCP47.startsWith('tr');
         const label = isTr ? 'Yer imleri çubuğunu otomatik gizle' : 'Auto-hide the bookmarks toolbar';
-        function addItem(menu, id, atEnd, onlyFromBar) {
-            if (!menu || document.getElementById(id)) return;
+        const labelBottom = isTr ? 'Yer imleri çubuğunu altta göster' : 'Show the bookmarks toolbar at the bottom';
+        function makeItem(id, text, isOn, toggle, isDisabled) {
             const item = document.createXULElement('menuitem');
             item.id = id;
             item.setAttribute('type', 'checkbox');
-            item.setAttribute('label', label);
+            item.setAttribute('label', text);
             item.setAttribute('ignore-item', 'true');
-            item.addEventListener('command', () => Services.prefs.setBoolPref(PREF, !enabled()));
+            item.addEventListener('command', toggle);
+            item.__sync = () => {
+                item.toggleAttribute('checked', isOn());
+                item.toggleAttribute('disabled', !!(isDisabled && isDisabled()));
+            };
+            return item;
+        }
+        function addItem(menu, id, atEnd, onlyFromBar) {
+            if (!menu || document.getElementById(id)) return;
+            const items = [
+                makeItem(id + '-bottom', labelBottom, bmBottom, () => Services.prefs.setBoolPref(BM_BOTTOM_PREF, !bmBottom())),
+                // EN: auto-hide only exists for the bottom position | TR: otomatik gizleme yalnızca alttayken var
+                makeItem(id, label, enabled, () => Services.prefs.setBoolPref(PREF, !enabled()), () => !bmBottom())
+            ];
             const sep = document.createXULElement('menuseparator');
             sep.setAttribute('ignore-item', 'true');
-            if (atEnd) menu.append(sep, item); else menu.prepend(item, sep);
+            if (atEnd) menu.append(sep, ...items); else menu.prepend(...items, sep);
             menu.addEventListener('popupshowing', (e) => {
                 if (e.target !== menu) return;
                 const show = !onlyFromBar || !!menu.triggerNode?.closest?.('#PersonalToolbar');
-                item.hidden = sep.hidden = !show;
-                item.toggleAttribute('checked', enabled());
+                sep.hidden = !show;
+                for (const it of items) { it.hidden = !show; it.__sync(); }
             });
         }
         addItem(document.getElementById('placesContext'), 'ft-bm-autohide-places', true, true);

@@ -23,7 +23,7 @@
    EN: Bar: below the page area, with a --bm-gap gap at the bottom and top.
 
    TR: Çubuk: sayfa alanının altında, altta ve üstte --bm-gap boşlukla. */
-#main-window:not([inFullscreen]):not([customizing]) #PersonalToolbar:not([collapsed]) {
+#main-window:not([ft-bm-top]):not([inFullscreen]):not([customizing]) #PersonalToolbar:not([collapsed]) {
   position: fixed !important;
   inset: auto var(--bm-right, 0px) var(--bm-gap) var(--bm-left, 0px) !important;
   height: var(--bm-h) !important;
@@ -45,7 +45,7 @@
    olarak sayfa/kenar çubuğu katmanlarının (#browser) ALTINDA olduğu için, çubuk görünür olsa da tıklamalar
    #browser'a gider (ölçüldü: elementFromPoint -> hbox#browser). Araç kutusunu üste al, ama genişlemiş dikey
    çubuğun (--browser-area-z-index-sidebar-expand-on-hover = 4) ALTINDA bırak: dikey çubuk açılınca çubuğu örter. */
-#main-window:not([inFullscreen]):not([customizing]):has(#PersonalToolbar:not([collapsed])) #navigator-toolbox {
+#main-window:not([ft-bm-top]):not([inFullscreen]):not([customizing]):has(#PersonalToolbar:not([collapsed])) #navigator-toolbox {
   z-index: 3 !important;
 }
 
@@ -54,7 +54,7 @@
        there is no gap.
 
    TR: Yalnızca sayfa alanı kısalır (dikey çubuk değil). Çubuk gizliyse ("yalnızca yeni sekmede") boşluk yok. */
-#main-window:not([inFullscreen]):not([customizing]):has(#PersonalToolbar:not([collapsed])) #tabbrowser-tabbox {
+#main-window:not([ft-bm-top]):not([inFullscreen]):not([customizing]):has(#PersonalToolbar:not([collapsed])) #tabbrowser-tabbox {
   margin-bottom: var(--bm-total) !important;
 }
 /* @ft:end bookmarks-bottom */
@@ -85,7 +85,7 @@
   --bm-lift: 12px;
   --bm-close-delay: 1.5s; /* EN: wait after the mouse leaves before the bar hides; ui.uc.js reads it | TR: fare ayrıldıktan sonra çubuk gizlenmeden önce beklenen süre; ui.uc.js okur */
 }
-#main-window[ft-bm-autohide]:not([inFullscreen]):not([customizing]) #PersonalToolbar:not([collapsed]) {
+#main-window[ft-bm-autohide]:not([ft-bm-top]):not([inFullscreen]):not([customizing]) #PersonalToolbar:not([collapsed]) {
   color: var(--toolbox-text-color);
   background-image: var(--toolbox-background-gradient, none), linear-gradient(var(--toolbox-background-color), var(--toolbox-background-color)) !important;
   background-size: 100vw 100vh, auto !important;
@@ -103,14 +103,14 @@
   opacity: 0;
   transition: transform var(--ah-speed) ease-in, opacity 0s linear var(--ah-speed) !important;
 }
-#main-window[ft-bm-autohide]:not([inFullscreen]):not([customizing]) #PersonalToolbar:not([collapsed])[ft-bm-open] {
+#main-window[ft-bm-autohide]:not([ft-bm-top]):not([inFullscreen]):not([customizing]) #PersonalToolbar:not([collapsed])[ft-bm-open] {
   transform: translateY(calc(-1 * var(--bm-lift)));
   opacity: 1;
   transition: transform var(--ah-speed) ease-out, opacity 0s !important;
 }
 /*
    EN: The page no longer leaves room for the bar. | TR: Sayfa artık çubuğa yer bırakmaz. */
-#main-window[ft-bm-autohide]:not([inFullscreen]):not([customizing]):has(#PersonalToolbar:not([collapsed])) #tabbrowser-tabbox {
+#main-window[ft-bm-autohide]:not([ft-bm-top]):not([inFullscreen]):not([customizing]):has(#PersonalToolbar:not([collapsed])) #tabbrowser-tabbox {
   margin-bottom: 0 !important;
 }
 /* @ft:end bookmarks-autohide */
